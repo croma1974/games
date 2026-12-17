@@ -1,0 +1,207 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#070c1e"><meta name="apple-mobile-web-app-capable" content="yes"><title>Orbit Zero</title><style id="theme">
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}html,body{background:#050a19;color:#f4f8ff;margin:0;height:100%;font:16px system-ui,sans-serif;overflow:hidden;--hot:#ff7439}canvas,#menu,#hud{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#menu{display:flex;align-items:center;overflow:auto;touch-action:pan-y;padding: max(14px,env(safe-area-inset-top)) 6vw max(14px,env(safe-area-inset-bottom));background:linear-gradient(90deg,#030815ed,#060b1e6b 60%,transparent)}[hidden]{display:none!important}main{margin:auto 0;width:min(450px,100%);padding:10px 0}h1,h2{font-family:Arial,sans-serif;line-height:.81;letter-spacing:-.07em;font-weight:1000;font-style:italic;margin:22px 0 28px;text-transform:uppercase}h1{font-size:clamp(54px,min(16vw,14vh),105px)}h2{font-size:clamp(28px,6vw,48px);line-height:1}em{color:var(--hot)}p{color:#d2e0fa;line-height:1.42;margin:14px 0;font-size:15px;text-shadow:0 2px 6px black}button{background:#111c33eb;color:white;font:700 15px system-ui,sans-serif;border:1px solid #aac9ff44;border-radius:12px;padding:13px 10px;display:block;width:100%;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.97)}button:hover{border-color:white}button:disabled{opacity:.55}.go{background:var(--hot);color:#09101b;font-size:18px;text-transform:uppercase;letter-spacing:1px}.btns{display:grid;grid-template-columns:1fr 1fr;gap:9px}.wide{grid-column:span 2}.meta{font:700 12px monospace;letter-spacing:1.5px;text-transform:uppercase;color:#9befff}button small{display:block;color:#a8bedf;font-weight:400;font-size:14px;margin-top:3px}#hud{pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(15px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));text-shadow:1px 2px 4px #000}#hud button{width:auto;min-width:45px;pointer-events:auto;touch-action:none}header,footer{display:flex;align-items:center;justify-content:space-between;gap:7px}header{font-weight:bold;font-size:clamp(13px,2.4vw,18px)}#info{margin-left:auto;text-align:right}#touch{display:flex;gap:6px;align-items:center;flex:1}#touch button{flex:1;font-size:clamp(12px,2.6vw,18px);height:64px;background:#0a1028b0;border:1px solid #fff6;padding:6px}#touch button.on{background:#f64}#touch b{flex:1}#touch #pulse{color:#74f6ff;flex:none;width:84px;border-radius:38px;border-color:#64efff}#msg{position:absolute;top:24%;width:92%;left:4%;text-align:center;letter-spacing:1px;font-weight:900;font-size:clamp(16px,3vw,26px)}#toast{position:fixed;top:8px;right:8px;font-size:13px;background:#132037;border-radius:9px;padding:8px;pointer-events:none}#toast:empty{display:none}
+@media(max-width:670px){#menu{background:linear-gradient(0deg,#04081b 6%,#050922c4 55%,#0409141c);align-items:end}main{margin:auto auto 0}h1{margin-top:14px;margin-bottom:20px}}@media(max-height:540px){#menu{padding:9px 5vw}main{width:min(510px,100%)}h1{font-size:46px;line-height:.95;margin:7px 0}h1 br{display:none}button{padding:8px}p{margin:8px 0;font-size:14px}#touch button{height:48px}}
+</style></head><body>
+<canvas id="cv"></canvas><div id="hud" hidden><header><div id="goal"></div><div id="info"></div><button id="pause" aria-label="Pausa">Ⅱ</button></header><div id="msg"></div><footer><div id="touch"></div></footer></div>
+<div id="menu"><main><div class="meta" id="meta"></div><div id="title"></div><p id="desc"></p><div class="btns" id="buttons"></div></main></div><div id="toast"></div>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),C=$('cv'),c=C.getContext('2d'),PI=Math.PI,T=2*PI,{sin,cos,hypot,floor,max,min,abs,round}=Math,lim=(v,a,b)=>max(a,min(v,b)),pad=n=>String(n).padStart(2,'0'),dist=(a,b)=>hypot(a.x-b.x,a.y-b.y),angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x)
+let W,H,D,tick=0,last=0,mode='menu',race=false,keys={},stick=null,ac,seed=1,noticeT=0,storage=true,profile={cash:0,ship:0,owned:[0],best:0,sound:true,money:650,car:0,garage:[[0,0,0,12],null,null],stage:1,track:1,records:{},wins:0}
+try{Object.assign(profile,JSON.parse(localStorage.getItem('Orbit-Zero-offline-v1')))}catch{storage=false}
+function save(){try{localStorage.setItem('Orbit-Zero-offline-v1',JSON.stringify(profile))}catch{storage=false}}
+const R=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+function beep(h,l,d=.13,v=.04,k='triangle'){if(!ac||!profile.sound)return;let a=ac.createOscillator(),b=ac.createGain(),s=ac.currentTime;a.type=k;a.frequency.value=h;a.frequency.exponentialRampToValueAtTime(l,s+d);b.gain.value=v;b.gain.exponentialRampToValueAtTime(.0001,s+d);a.connect(b);b.connect(ac.destination);a.start();a.stop(s+d)}
+function audio(){try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume()}catch{}}
+document.addEventListener('pointerdown',audio,true)
+function rect(x,y,w,h,k){c.fillStyle=k;c.fillRect(x,y,w,h)}
+function dot(x,y,r,k,s,w=1){c.beginPath();c.arc(x,y,max(r,0),0,T);if(k){c.fillStyle=k;c.fill()}if(s){c.strokeStyle=s;c.lineWidth=w;c.stroke()}}
+function poly(a,k){c.fillStyle=k;c.beginPath();for(let i=0;i<a.length;i+=2)c.lineTo(a[i],a[i+1]);c.closePath();c.fill()}
+function line(x,y,x1,y1,k,w){c.strokeStyle=k;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(x1,y1);c.stroke()}
+function light(x,y,r,k){let a=c.createRadialGradient(x,y,0,x,y,r);a.addColorStop(0,k);a.addColorStop(1,k.slice(0,7)+'00');dot(x,y,r,a)}
+function place(x,y,r,size,f){c.save();c.translate(x,y);c.rotate(r);c.scale(size,size);f();c.restore()}
+function note(txt,time=2){$('msg').textContent=txt;noticeT=time}
+function clear(){keys={};stick=null;document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'))}
+function menu(meta,title,description,list){
+mode='menu';clear();$('menu').hidden=false;$('hud').hidden=true;$('title').innerHTML=title.startsWith('<h1')?title:'<h2>'+title+'</h2>';$('meta').textContent=meta;$('desc').innerHTML=description;$('buttons').innerHTML=''
+for(let [name,act,cl=''] of list){let e=document.createElement('button');e.innerHTML=name;e.className=cl;e.disabled=!act;e.onclick=()=>{audio();beep(400,630,.09);act()};$('buttons').append(e)}
+$('menu').scrollTop=0
+}
+function go(){clear();mode='play';$('menu').hidden=true;$('hud').hidden=false}
+function pause(){if(mode!=='play')return;menu(race?'Circuito '+profile.track:'Ondata '+g.w,'Pausa',race?'Se abbandoni la gara paghi i danni subiti.':'Tornando al menu ripartirai dall’inizio dell’ondata.',[['Riprendi',go,'wide go'],['Audio '+(profile.sound?'ON':'OFF'),()=>{profile.sound=!profile.sound;save();mode='play';pause()}],['Esci',()=>{if(race){carStats()[3]=Math.ceil(damage);save()}home()}]]);mode='paused'}
+$('pause').onclick=pause
+function size(){W=innerWidth;H=innerHeight;D=min(devicePixelRatio||1,2);C.width=W*D;C.height=H*D;c.setTransform(D,0,0,D,0,0);if(mode==='play')pause()}
+addEventListener('resize',size);size()
+addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey)return;let k=e.code;if(['Escape','KeyP'].includes(k)&&!e.repeat){if(mode==='paused')go();else pause();return}if(mode!=='play')return;keys[k]=true;if(k.startsWith('Arrow')||k==='Space')e.preventDefault();if(!race&&k==='Space'&&!e.repeat)pulse()})
+addEventListener('keyup',e=>keys[e.code]=false)
+C.onpointerdown=e=>{if(mode!=='play'||race||stick)return;stick={id:e.pointerId,x:e.clientX,y:e.clientY,a:0,b:0};C.setPointerCapture(e.pointerId)}
+C.onpointermove=e=>{if(stick?.id!==e.pointerId)return;let a=e.clientX-stick.x,b=e.clientY-stick.y,n=max(1,hypot(a,b)/48);stick.a=a/n;stick.b=b/n;stick.x=e.clientX-stick.a;stick.y=e.clientY-stick.b}
+C.onlostpointercapture=C.onpointerup=C.onpointercancel=e=>{if(stick?.id===e.pointerId)stick=null}
+function controls(){
+$('touch').innerHTML=race?'':'<b id="hp"></b><button id="pulse">Impulso</button>'
+if(!race){$('pulse').onpointerdown=pulse;return}
+for(let [k,n] of [['ArrowLeft','◀'],['ArrowRight','▶'],['ArrowDown','Freno'],['Space','Nitro'],['ArrowUp','Gas']]){
+let e=document.createElement('button');e.textContent=n;$('touch').append(e)
+e.onpointerdown=a=>{e.setPointerCapture(a.pointerId);keys[k]=true;e.classList.add('on')}
+e.onlostpointercapture=e.onpointerup=e.onpointercancel=()=>{keys[k]=false;e.classList.remove('on')}
+}}
+function home(){
+document.body.style.setProperty('--hot',race?'#e1ff51':'#ff793b')
+let title=race?'Scrap <br><em>Racers</em>':'Orbit <br><em>Zero</em>'
+menu(race?'Garage  /  '+profile.money+' CR  ·  '+profile.wins+' vittorie':'Record '+profile.best+'  ·  '+profile.cash+' CR','<h1>'+title+'</h1>',race?cars[profile.car][0]+' · '+trackName()+'<br>Frecce o WASD per guidare, Spazio per il nitro.':'Trascina o usa le frecce. Fuoco automatico.<br>Tocca Impulso o premi Spazio per difenderti.',
+[...(race?[[damageLabel(),startRace,'go wide'],['Garage',garage],['Campionato',tracks]]:[[profile.run?'Continua':'Gioca',()=>start(false),'go wide'],['Hangar',hangar],['Sfida del giorno',daily]]),['Salva HTML',downloads,'wide'],['Audio '+(profile.sound?'ON':'OFF'),()=>{profile.sound=!profile.sound;save();home()}],['Come si gioca',guide]])
+}
+function guide(){menu('Orbit Zero',race?'In pista':'Manuale di volo',race?'Parti in fondo al gruppo. Tieni premuto Gas, sterza per seguire le curve e rallenta sullo sterrato. Il nitro si ricarica nelle scie. Evita gli impatti e passa vicino ai rivali per ottenere un bonus. Arriva sul podio per sbloccare la prossima gara. Ogni quarta prova è un inseguimento. Se non bastano i crediti, il meccanico accetta il saldo disponibile.':'Il cannone mira al nemico più vicino. I cristalli dorati pagano le navi e quelli verdi riparano lo scafo. Raccogli i rombi azzurri o resta nei cerchi indicati. Schiva i laser rossi e i colpi rosa. L’impulso cancella i proiettili e danneggia i nemici vicini. Ogni cinque ondate arriva un boss. La sfida del giorno ha un record separato.',[['Torna al menu',home,'wide go']])}
+
+const ships=[['Viper',0,100,226,9,'#ff6a30'],['Spectre',140,74,273,10,'#c381ff'],['Atlas',320,145,185,8,'#48ffc7']]
+const upgrades=[['Fuoco incrociato','Due colpi laterali',3],['Acceleratore','Cadenza +22%',6],['Drone','Protegge la nave e spara',4],['Plasma','Danno +35%',999],['Corazza','Scafo massimo +25 e riparazione',999],['Reattore','Ricarica impulso −1,2 s',4],['Catena','Danni elettrici al vicino',4],['Rigenerazione','Recupera scafo ogni secondo',4],['Perforazione','Attraversa un bersaglio in più',3],['Magnete','Attira i cristalli da lontano',4],['Riparazione','Ripristina tutto lo scafo',999]]
+let g,p,en,shots,loot,fx,lasers,orbs,task,done,target,t,spawn,gun,cd,inv,boss,combo,comboT,sz,X,Y
+function hangar(){menu(profile.cash+' CR','Hangar','La nave scelta entra in servizio alla prossima partita libera.',[...ships.map(([n,c,h,v],i)=>{
+let own=profile.owned.includes(i)
+return [n+' · '+(own?profile.ship===i?'In uso':'Seleziona':c+' CR')+'<small>'+h+' PS · '+['Bilanciata','Doppio colpo','Drone di scorta'][i]+'</small>',own||profile.cash>=c?()=>{if(!own){profile.cash-=c;profile.owned.push(i)}profile.ship=i;save();home()}:null,'wide']}),['Indietro',home,'wide']])}
+const today=()=>{let a=new Date;return a.getFullYear()*10000+100*(a.getMonth()+1)+a.getDate()}
+function daily(){menu('Record '+(profile.day===today()?profile.daily:0),'Sfida del giorno','Supera cinque ondate con la Viper. Puoi riprovare senza perdere la partita libera.',[['Inizia',()=>start(true),'go wide'],['Indietro',home,'wide']])}
+function start(day){
+let i=day?0:profile.ship,h=ships[i][2]
+g=(!day&&profile.run)?JSON.parse(JSON.stringify(profile.run)):{w:1,day:day?today():0,ship:i,h,max:h,m:upgrades.map((_,j)=>+(j===2&&i===2)),points:0,cash:0,seed:day?today():Date.now()>>>0}
+if(g.options)choose();else wave()
+}
+function checkpoint(){if(!g.day)profile.run=JSON.parse(JSON.stringify(g));save()}
+function wave(){
+checkpoint();controls();go();sz=min(W,H)/lim(min(W,H),480,700);X=W/sz;Y=H/sz;seed=g.seed+g.w*3913
+p={x:X/2,y:Y/2,a:0};en=[];shots=[];fx=[];lasers=[];loot=[];orbs=[];boss=null
+t=gun=cd=comboT=done=0;spawn=.9;combo=1;inv=1.5
+task=g.w%5===0?4:g.w===1?0:(g.w-1+floor(g.w/5)+g.day)%4
+target=[12+Math.ceil(g.w*1.6),min(12,6+g.w),min(48,26+g.w*2),min(7,3+floor(g.w/4)),1][task]
+if(task===4)boss=enemy(4,X/2,80/sz+25)
+else for(let i=0;i<4;i++)enemy(0,X*(i%2?.85:.15),Y*(i<2?.25:.76))
+if(task===1||task===3)diamond()
+note(['Distruggi i caccia','Raccogli i rombi azzurri','Evita le linee rosse','Resta nel cerchio azzurro','Boss · '+['Hydra','Eclisse','Nemesi'][floor(g.w/5-1)%3]][task]);beep(170,780,.4)
+}
+function diamond(){let a;for(let i=0;i<12;i++){a={x:55+R()*(X-110),y:80/sz+25+R()*(Y-178/sz-50),kind:2,life:Infinity,charge:0};if(dist(p,a)>180)break}loot.push(a)}
+function enemy(k,x,y){let h=[2,4,6,2,74+12*g.w][k]*(1+.09*(g.w-1)+.004*(g.w-1)**2);let a={x,y,k,h,max:h,r:[13,17,22,12,43][k],a:0,fire:1+R()*1.4,blink:0,phase:R()*T};en.push(a);return a}
+function near(a,skip){let z,best=1e5;for(let e of en)if(e!==skip&&e.h>0&&dist(e,a)<best){best=dist(e,a);z=e}return z}
+function shot(a,r,v,power,bad=false){shots.push({x:a.x,y:a.y,vx:cos(r)*v,vy:sin(r)*v,power,bad,hits:[]})}
+function burst(a,col,n){for(let i=0;i<n;i++){let b=Math.random()*T,v=40+Math.random()*160;fx.push({x:a.x,y:a.y,vx:cos(b)*v,vy:sin(b)*v,col,life:.2+Math.random()*.3})}}
+function hit(e,n){if(e.h<=0)return;e.h-=n;e.blink=.1;if(e.h>0)return
+burst(e,'#ff753f',e===boss?64:13);beep(150,39,.2)
+if(task===0||e===boss)done++
+if(t<90)g.points+=combo*[100,175,240,150,1800][e.k]
+combo=min(5,combo+1);comboT=2
+if(R()<.66)loot.push({x:e.x,y:e.y,kind:R()<.13?1:0,life:13})}
+function hurt(n){if(inv>0)return;g.h=max(0,g.h-n);inv=1.05;combo=1;burst(p,'#66eaff',18);beep(127,30,.25,.07,'sawtooth')}
+function pulse(){if(mode!=='play'||cd>0||race)return;cd=ships[g.ship][4]-1.2*g.m[5];inv=max(inv,.9);shots=shots.filter(b=>!b.bad);fx.push({ring:true,x:p.x,y:p.y,life:.5});beep(100,950,.4)
+for(let e of en)if(dist(e,p)<270){hit(e,5+1.5*g.m[3]);if(e!==boss){let a=angle(p,e);e.x=lim(e.x+100*cos(a),0,X);e.y=lim(e.y+100*sin(a),0,Y)}}}
+function direction(){let a=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),b=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);if(stick){a=stick.a/40;b=stick.b/40}let n=max(1,hypot(a,b));return [a/n,b/n]}
+function flight(dt){
+let w=g.w,m=g.m,[u,v]=direction(),speed=ships[g.ship][3],power=1+.35*m[3]
+t+=dt;spawn-=dt;gun-=dt;inv-=dt;cd-=dt;if((comboT-=dt)<0)combo=1
+p.x=lim(p.x+u*dt*speed,17,X-17);p.y=lim(p.y+v*dt*speed,62/sz+14,Y-64/sz)
+g.h=min(g.max,g.h+m[7]*.5*dt)
+if(spawn<=0&&en.length<48){spawn=task===4?5.8:max(.36,1.3-w*.058)
+if(task!==4||t>5){let n=1+floor(R()*(1.6+min(3,w/6)));for(let i=0;i<n;i++){let x=R()*X,y=R()*Y;if(R()<.5)x=R()<.5?10:X-10;else y=R()<.5?10:Y-10;if(dist({x,y},p)<145){x=X-x;y=Y-y}let q=R();enemy(w>=4&&q<.16?3:w>=3&&q<.29?2:w>=2&&q<.5?1:0,x,y)}}}
+if((task===2||task===4||w>=8)&&floor(t/3)>floor((t-dt)/3)){let horizontal=R()<.5;lasers.push({horizontal,pos:horizontal?p.y:p.x,time:1.75})}
+for(let a of lasers){a.time-=dt;if(a.time<.38&&abs((a.horizontal?p.y:p.x)-a.pos)<20)hurt(21)}lasers=lasers.filter(a=>a.time>0)
+let z=near(p)
+if(z){p.a=angle(p,z);if(gun<=0){gun=.225/(1.22**m[1]);let count=1+2*m[0]+(g.ship===1?1:0);for(let i=0;i<count;i++)shot(p,p.a+(i-(count-1)/2)*(count===2?.025:.124),610,power*(g.ship===1?.74:1));beep(750,230,.07,.016)}}
+orbs=[]
+for(let i=0;i<m[2];i++){let r=t*2.35+i*T/m[2],d={x:p.x+56*cos(r),y:p.y+56*sin(r)},e=near(d);orbs.push(d);if(e&&floor(t*2)>floor((t-dt)*2))shot(d,angle(d,e),530,power*.85);if(e&&dist(d,e)<e.r+6)hit(e,dt*power*8)}
+for(let e of en){
+let a=angle(e,p),s=[73,63,46,99,51][e.k]*(1+min(1.25,w*.056)),d=dist(e,p),side=0;e.fire-=dt;e.blink-=dt
+if(e.k===0)a+=sin(t*3+e.phase)*.28
+if(e.k===1||e===boss){s*=lim((d-195)/78,-.9,1);side=sin(t*1.7+e.phase)*84}
+if(e.k===3&&e.fire<.56){if(e.fire>0){s=0;e.lock=a}else{a=e.lock??a;s=330;if(e.fire<-.52)e.fire=2.4}}
+if(e.fire<=0&&e.k===1){shot(e,a,148+min(w*3,65),12,true);e.fire=2.3}
+if(e.fire<=0&&e.k===2&&d<265){for(let j=-1;j<=1;j++)shot(e,a+j*.42,120,10,true);e.fire=3}
+if(e.fire<=0&&e===boss){let phase=floor(w/5)%3,n=[8,10,14][phase]+(e.h<e.max/2?4:0);for(let j=0;j<n;j++)shot(e,t*.51+T*j/n,117+phase*12,12,true);if(phase!==1||e.h<e.max*.7)for(let j=-1;j<=1;j++)shot(e,a+.18*j,205,14,true);e.fire=phase===0?1.12:1.49}
+let edge=e===boss?48:5;e.a=a;e.x=lim(e.x+dt*(cos(a)*s-sin(a)*side),edge,X-edge);e.y=lim(e.y+dt*(sin(a)*s+cos(a)*side),edge,Y-edge)
+if(d<e.r+11&&e.h>0)hurt(e.k===2||e===boss?24:15)
+}
+for(let b of shots){b.x+=b.vx*dt;b.y+=b.vy*dt
+if(b.bad){if(dist(b,p)<16){b.dead=true;hurt(b.power)}continue}
+for(let e of en)if(e.h>0&&!b.hits.includes(e)&&dist(e,b)<e.r+3){
+hit(e,b.power);if(m[6]&&!b.hits.length){let other=near(e,e);if(other&&dist(other,e)<190){hit(other,b.power*.55*m[6]);fx.push({x:e.x,y:e.y,end:other,life:.12})}}
+b.hits.push(e);if(b.hits.length>m[8]){b.dead=true;break}
+}}
+shots=shots.filter(b=>!b.dead&&b.x>-16&&b.x<X+16&&b.y>-16&&b.y<Y+16);en=en.filter(e=>e.h>0)
+for(let a of loot){a.life-=dt;let d=dist(p,a)
+if(a.kind===2){if(d<(task===1?25:63)){a.charge+=dt;if(task===1||a.charge>=2.2){a.life=0;done++;g.points+=350;burst(a,'#67fbff',14);beep(550,1300,.23);if(done<target)diamond()}}}
+else if(d<23&&g.h>0){a.life=0;if(a.kind)g.h=min(g.max,g.h+16);else if(!g.day&&t<90)g.cash+=2;if(t<90)g.points+=50;beep(795,1490,.1)}
+else if(d<100+70*m[9]){let r=angle(a,p);a.x+=cos(r)*390*dt;a.y+=sin(r)*390*dt}}
+loot=loot.filter(a=>a.life>0);for(let a of fx){a.life-=dt;if(a.col){a.x+=a.vx*dt;a.y+=a.vy*dt}}fx=fx.filter(a=>a.life>0)
+if(task===2)done=floor(t)
+if(g.h<=0||done>=target)endWave()
+}
+function endWave(){
+let win=g.h>0
+if(win){g.points+=500+Math.ceil(g.h)*5;g.cash+=task===4?30:8}
+if(g.day){profile.daily=max(profile.day===g.day?profile.daily:0,g.points);profile.day=g.day}else{profile.best=max(profile.best,g.points);profile.cash+=g.cash;g.cash=0;delete profile.run}
+save();beep(win?330:390,win?1350:40,.5)
+if(!win||(g.day&&g.w===5)){menu('Ondata '+g.w,win?'Vittoria':'Nave distrutta',g.points+' punti · '+(g.day?'Record del giorno '+profile.daily:profile.cash+' CR'),[['Riprova',()=>start(!!g.day),'wide go'],['Menu',home,'wide']]);return}
+g.h=min(g.max,g.h+9);let pool=upgrades.map((a,i)=>i).filter(i=>g.m[i]<upgrades[i][2]&&(i!==10||g.h<g.max*.8));g.options=[]
+while(g.options.length<3&&pool.length)g.options.push(pool.splice(floor(R()*pool.length),1)[0])
+checkpoint();choose()
+}
+function choose(){menu('Ondata '+g.w+' completata','Potenziamento','Scafo '+Math.ceil(g.h)+' / '+g.max,g.options.map(i=>[upgrades[i][0]+'<small>'+upgrades[i][1]+'</small>',()=>{g.m[i]++;if(i===4){g.max+=25;g.h=min(g.max,g.h+45)}if(i===10)g.h=g.max;delete g.options;g.w++;wave()},'wide']))}
+
+function space(w){
+rect(0,0,W,H,'#050a19')
+let x=W*(W<670?.69:.79),y=H*(W<670?.16:.33),r=min(W,H)*(w?.34:.41),col=['#ff7134','#349cff','#9e59fc','#fb5939','#3aebdf'][w%5]
+light(x,y,r*1.65,col+'66')
+for(let i=1;i<200;i++)dot((sin(i*314)*.5+.5)*W,(i*127+tick*(i%4+1)*4)%H,.4+i%4*.29,'#c7e3ff9c')
+let gr=c.createLinearGradient(x-r,y-r,x+r*.6,y+r*.6);gr.addColorStop(0,'#ffdea2');gr.addColorStop(.24,col);gr.addColorStop(.47,w?'#152245':'#632545');gr.addColorStop(.9,'#060d20');dot(x,y,r,gr)
+c.save();c.translate(x,y);c.rotate(-.43);c.beginPath();c.arc(0,0,r,0,T);c.clip();for(let i=0;i<38;i++)rect(-r,cos(i*13.8)*r,2*r,i%8+3,'#080e291f');c.restore()
+if(w)rect(0,0,W,H,'#03081977')
+}
+function ship(x,y,a,s,col){
+place(x,y,a,s,()=>{
+light(-19,0,29,'#36caffaa')
+for(let i of [1,-1]){c.save();c.scale(1,i)
+poly([-11,2,-33-sin(tick*38)*5,6,-10,9],'#4ccfff');poly([-8,3,-24,6,-8,8],'#efffff')
+poly([11,3,-16,18,-10,8,-14,3],'#b3c9e6');poly([7,5,-14,17,-8,8],col);poly([-12,3,-14,9,0,7,5,3],'#455479');c.restore()}
+poly([23,0,-10,-7,-13,0,-10,7],'#f4f9ff');poly([21,0,5,-2,5,2],col);poly([8,0,-2,-4,-7,0,-2,4],'#063056');line(6,0,-3,-3,'#4ef5ff',1)
+})}
+function drawFlight(){
+space(g.w);c.save();c.scale(sz,sz)
+for(let a of lasers){let b=a.time>.38;c.save();if(a.horizontal)c.transform(0,1,1,0,0,0);if(b)c.setLineDash([10,8]);line(a.pos,0,a.pos,max(X,Y),b?'#ff5366aa':'#ff163986',b?3:36);if(!b)line(a.pos,0,a.pos,max(X,Y),'#ffb39e',5);c.restore()}
+for(let a of loot){let col=['#ffb737','#59ffa0','#56ecff'][a.kind],r=a.kind===2?14:7
+light(a.x,a.y,r*2.7,col+'88');place(a.x,a.y,0,r,()=>poly([-.8,0,0,1,.8,0,0,-1],col))
+if(a.kind===2&&task===3){dot(a.x,a.y,55,'#3afbff33',col,2);c.beginPath();c.arc(a.x,a.y,55,-PI/2,-PI/2+T*a.charge/2.2);c.lineWidth=7;c.strokeStyle='#fff';c.stroke()}}
+for(let e of en)place(e.x,e.y,e.a,e.r/15,()=>{
+let col=['#ff5556','#da72ff','#ff9943','#ff355d','#ff7843'][e.k]
+light(0,0,29,col+'77')
+if(e===boss){dot(0,0,13,'#281438',col);for(let i=0;i<8;i++){c.rotate(T/8);poly([5,-3,13,-4,18,0,13,4,5,3],col);poly([8,-2,15,0,8,2],'#401831')}}
+else if(e.k===2){poly([-13,-7,-6,-14,7,-12,15,0,7,12,-6,14,-13,7],col);dot(0,0,9,'#482531')}
+else if(e.k===1){c.rotate(t);poly([15,0,0,15,-15,0,0,-15],col);dot(0,0,8,'#3f1545')}
+else{if(e.k===3&&e.fire<.56&&e.fire>0)line(0,0,190,0,'#ff4255',1);poly([-13,-14,16,0,-13,14,-5,0],col)}
+dot(0,0,5,'#301636',col);dot(0,0,3,'#fff');if(e.blink>0)dot(0,0,14,'#ffffffaa')
+})
+for(let b of shots)if(b.bad){light(b.x,b.y,14,'#ff2849');dot(b.x,b.y,5,'#ff2745','#ffdda3',1.5)}else line(b.x,b.y,b.x-b.vx*.028,b.y-b.vy*.028,'#77f8ff',3)
+if(inv>0)dot(p.x,p.y,25,'#58daff28','#79eaff',2)
+ship(p.x,p.y,p.a,1,ships[g.ship][5]);for(let d of orbs)dot(d.x,d.y,6,'#036ea0','#aff',2)
+for(let a of fx){if(a.ring)dot(a.x,a.y,270*(1-a.life*2),'#75eaff20','#77faff',3);else if(a.end)line(a.x,a.y,a.end.x,a.end.y,'#bc8aff',3);else line(a.x,a.y,a.x-a.vx*.04,a.y-a.vy*.04,a.col,2)}
+c.restore()
+if(stick){dot(stick.x,stick.y,42,'#ffffff0d','#ffffff66');dot(stick.x+stick.a,stick.y+stick.b,16,'#ffffff66')}
+$('hp').textContent='Scafo '+Math.ceil(g.h)+' / '+g.max;$('pulse').textContent=cd>0?Math.ceil(cd)+' s':'Impulso'
+$('goal').textContent=(g.day?'Sfida ':'Ondata ')+g.w+' · '+(task===4?'Boss '+max(0,Math.ceil(boss.h/boss.max*100))+'%':task===2?(target-done)+' s':['Caccia','Rombi','','Segnali'][task]+' '+done+'/'+target)
+$('info').textContent=g.points+' ×'+combo
+}
+
+const original='<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#070c1e"><meta name="apple-mobile-web-app-capable" content="yes"><title>Orbit Zero</title><style id="theme">'+document.querySelector('#theme')?.textContent+'</style></head><body>'+['cv','hud','menu','toast'].map(id=>$(id).outerHTML).join('')+'<scr'+'ipt>'+(document.currentScript?.textContent||"")+'<\/script></body></html>'
+function download(name,blob){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+function downloads(){download('Orbit-Zero.html',new Blob([original],{type:'text/html;charset=utf-8'}))}
+function frame(ms){
+let dt=min(.06,(ms-last)/1000);last=ms;tick+=dt
+if(mode==='play'){
+let n=Math.ceil(dt*90)
+for(let i=0;i<n&&mode==='play';i++)if(race)drive(dt/n);else flight(dt/n)
+if((noticeT-=dt)<0)$('msg').textContent=''
+if(mode==='play'){if(race)drawTrack();else drawFlight()}
+}else if(race)drawTrack(true);else{space(0);ship(W*(W<670?.65:.75),H*(W<670?.19:.45)+sin(tick)*6,-2.62,min(W,H)*.0106,'#ff6826')}
+requestAnimationFrame(frame)
+}
+addEventListener('resize',()=>{if(g&&p&&!race&&mode==='paused'){let oldX=X,oldY=Y;sz=min(W,H)/lim(min(W,H),480,700);X=W/sz;Y=H/sz;for(let a of [p,...en,...shots,...loot,...fx]){a.x*=X/oldX;a.y*=Y/oldY;if(a.kind===2)a.y=lim(a.y,82/sz,Y-90/sz)}lasers=[]}})
+home()
+requestAnimationFrame(frame)
+</script></body></html>
